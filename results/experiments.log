@@ -1,0 +1,62 @@
+n10 exact_bb       rep0 t=  10.40s |F|=15
+n10 exact_bb       rep1 t=  10.90s |F|=15
+n10 exact_bb       rep2 t=  10.74s |F|=15
+n10 exact_bb       rep3 t=  10.77s |F|=15
+n10 exact_bb       rep4 t=  11.14s |F|=15
+n10 geo_heuristic  rep0 t=   0.06s |F|=5
+n10 geo_heuristic  rep1 t=   0.08s |F|=5
+n10 geo_heuristic  rep2 t=   0.08s |F|=5
+n10 geo_heuristic  rep3 t=   0.08s |F|=5
+n10 geo_heuristic  rep4 t=   0.09s |F|=5
+n10 metaheuristic  rep0 t=   1.27s |F|=17
+n10 metaheuristic  rep1 t=   0.96s |F|=13
+n10 metaheuristic  rep2 t=   1.02s |F|=15
+n10 metaheuristic  rep3 t=   0.99s |F|=19
+n10 metaheuristic  rep4 t=   1.02s |F|=10
+n15 exact_bb       rep0 t=  20.01s |F|=9 (timeout)
+n15 exact_bb       rep1 t=  20.01s |F|=9 (timeout)
+n15 exact_bb       rep2 t=  20.00s |F|=9 (timeout)
+n15 exact_bb       rep3 t=  20.01s |F|=9 (timeout)
+n15 exact_bb       rep4 t=  20.01s |F|=9 (timeout)
+n15 geo_heuristic  rep0 t=   0.21s |F|=3
+n15 geo_heuristic  rep1 t=   0.22s |F|=3
+n15 geo_heuristic  rep2 t=   0.22s |F|=3
+n15 geo_heuristic  rep3 t=   0.22s |F|=3
+n15 geo_heuristic  rep4 t=   0.23s |F|=3
+n15 metaheuristic  rep0 t=   1.25s |F|=13
+n15 metaheuristic  rep1 t=   1.20s |F|=16
+n15 metaheuristic  rep2 t=   1.38s |F|=20
+n15 metaheuristic  rep3 t=   1.19s |F|=17
+n15 metaheuristic  rep4 t=   1.24s |F|=13
+n20 exact_bb       rep0 t=  20.01s |F|=4 (timeout)
+n20 exact_bb       rep1 t=  20.01s |F|=4 (timeout)
+n20 exact_bb       rep2 t=  20.01s |F|=4 (timeout)
+n20 exact_bb       rep3 t=  20.02s |F|=4 (timeout)
+n20 exact_bb       rep4 t=  20.01s |F|=4 (timeout)
+n20 geo_heuristic  rep0 t=   0.35s |F|=4
+n20 geo_heuristic  rep1 t=   0.51s |F|=4
+n20 geo_heuristic  rep2 t=   0.40s |F|=4
+n20 geo_heuristic  rep3 t=   0.37s |F|=4
+n20 geo_heuristic  rep4 t=   0.35s |F|=4
+n20 metaheuristic  rep0 t=   1.76s |F|=17
+n20 metaheuristic  rep1 t=   1.53s |F|=17
+n20 metaheuristic  rep2 t=   1.74s |F|=14
+n20 metaheuristic  rep3 t=   1.54s |F|=12
+n20 metaheuristic  rep4 t=   2.04s |F|=15
+n25 exact_bb       rep0 t=  20.01s |F|=7 (timeout)
+n25 exact_bb       rep1 t=  20.02s |F|=7 (timeout)
+n25 exact_bb       rep2 t=  20.01s |F|=7 (timeout)
+n25 exact_bb       rep3 t=  20.01s |F|=7 (timeout)
+n25 exact_bb       rep4 t=  20.02s |F|=7 (timeout)
+n25 geo_heuristic  rep0 t=   1.23s |F|=7
+n25 geo_heuristic  rep1 t=   1.19s |F|=7
+n25 geo_heuristic  rep2 t=   1.23s |F|=7
+n25 geo_heuristic  rep3 t=   1.21s |F|=7
+n25 geo_heuristic  rep4 t=   0.90s |F|=7
+n25 metaheuristic  rep0 t=   2.50s |F|=20
+n25 metaheuristic  rep1 t=   2.01s |F|=16
+n25 metaheuristic  rep2 t=   1.88s |F|=18
+n25 metaheuristic  rep3 t=   2.02s |F|=10
+n25 metaheuristic  rep4 t=   2.32s |F|=13
+
+Resumen en /home/claude/drone-routing-moo/results/summary.csv

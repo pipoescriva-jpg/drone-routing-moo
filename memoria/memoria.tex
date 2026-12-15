@@ -1,0 +1,300 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,enumitem,xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small,labelfont=bf]{caption}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\newcommand{\R}{\mathbb{R}}
+\renewcommand{\tablename}{Tabla}\renewcommand{\figurename}{Figura}\renewcommand{\refname}{Referencias}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Actividad 2. Planificación multiobjetivo de rutas de drones en entornos urbanos}\\[4pt]
+\begin{tabular}{ll}
+\textbf{Nombre y apellidos:} & Pedro Escrivá de Balaguer\\
+\textbf{Fecha de entrega:} & 15/12/2026\\
+\textbf{Repositorio:} & \url{https://github.com/pipoescriva-jpg/drone-routing-moo}
+\end{tabular}
+\end{center}
+
+\section{Introducción}
+Una empresa de reparto con drones debe planificar, cada día, una ruta que salga
+del \emph{hub} central, visite todos los destinos una sola vez y regrese. No
+existe una única ruta «mejor»: la más corta suele sobrevolar hospitales o
+colegios, y la más segura obliga a dar rodeos y a recargar más veces. Por eso
+se plantea como un problema \textbf{multiobjetivo} cuyo resultado es un
+\emph{frente de Pareto} de rutas no dominadas entre las que elige el operador.
+
+Se han implementado y comparado tres enfoques: (i) un \emph{Branch-and-Bound}
+exacto con poda por dominancia de cotas, (ii) una heurística geométrica basada
+en el grafo de visibilidad y en tests de intersección de segmentos, y (iii) un
+recocido simulado multiobjetivo con archivo de Pareto. Todo el código está en
+Python 3 (solo biblioteca estándar; \texttt{matplotlib} para las gráficas) y se
+ejecuta con \texttt{make run INSTANCE=instances/n10.json}.
+
+\section{Modelado formal}
+\textbf{Datos.} Un hub $h$, un conjunto de destinos $D$ ($|D|=N$), estaciones de
+recarga $S$, polígonos \emph{no-fly} $P_1,\dots,P_m$, zonas sensibles
+circulares $Z_k=(c_k,\rho_k,\omega_k)$, una batería de capacidad $B$ y un viento
+constante $\vec{v}$.
+
+\textbf{Grafo.} Sea $V=\{h\}\cup D\cup S$. Se construye el grafo dirigido
+completo $G=(V,A)$ donde cada arco $(i,j)$ es el \emph{camino libre más corto}
+$\pi_{ij}$ entre $i$ y $j$ que no corta ningún polígono (sección~3.1), con peso
+vectorial $w(i,j)=\langle d_{ij},\, r_{ij},\, c_{ij}\rangle\in\R^3_{\ge 0}$:
+\begin{align*}
+d_{ij} &= \textstyle\sum_{s\in\pi_{ij}} |s|, \qquad
+r_{ij} = \textstyle\sum_{s\in\pi_{ij}}\sum_k \omega_k\,|s\cap Z_k|, \qquad
+c_{ij} = \textstyle\sum_{s\in\pi_{ij}} |s|\,\bigl(1-\hat{u}_s\cdot\vec v\bigr),
+\end{align*}
+donde $\hat u_s$ es la dirección del tramo $s$. El riesgo es la longitud volada
+dentro de cada zona sensible ponderada por su peligrosidad (se calcula con la
+cuerda exacta segmento--círculo). El consumo depende del sentido (viento a
+favor o en contra), así que $c_{ij}\neq c_{ji}$ y el grafo es
+\textbf{dirigido}.
+
+\textbf{Solución.} Una permutación $\sigma$ de $D$ (circuito hamiltoniano
+$h\to\sigma_1\to\dots\to\sigma_N\to h$). La batería se gestiona con una
+política determinista: al ir de $u$ a $v$ se exige llegar con la reserva
+$\mathit{res}(v)=\min_{s\in S\cup\{h\}} c_{vs}$ para no quedarse nunca sin
+salida; si no es posible, el dron se desvía por la estación $s$ factible que
+minimiza $d_{us}+d_{sv}$ y recarga al 100\,\%. Si no existe ninguna,
+$\sigma$ es infactible. Así, cada $\sigma$ define una única ruta real.
+
+\textbf{Problema.}
+\[
+\min_{\sigma\in\Pi(D)} \; F(\sigma)=\bigl(f_1,f_2,f_3\bigr)=
+\bigl(\text{distancia total},\ \text{riesgo total},\ \text{nº de recargas}\bigr)
+\]
+sujeto a que todos los tramos eviten las zonas no-fly y la batería nunca sea
+negativa. $\sigma$ \emph{domina} a $\tau$ si $F(\sigma)\le F(\tau)$ en todas
+las componentes y $<$ en alguna; el objetivo es aproximar el conjunto de
+soluciones no dominadas (frente de Pareto). Es una generalización del TSP
+(NP-difícil), con espacio de búsqueda de $N!$ permutaciones.
+
+\section{Descripción de los algoritmos}
+\subsection{Preprocesado geométrico (común)}
+Se usan los tests del tema 7: \emph{orientación} por producto vectorial,
+\emph{intersección de segmentos} con los casos colineales,
+\emph{punto en polígono} (ray casting) y \emph{envolvente convexa} (Andrew).
+El grafo de visibilidad tiene como nodos $V$ más los vértices de los
+polígonos inflados un margen de seguridad; hay arista si el segmento no
+interseca ningún lado ni queda dentro de un polígono (con filtro rápido por
+\emph{bounding box}). Después, Dijkstra desde cada nodo da $\pi_{ij}$. El coste
+es $O(K^2 E)$ para $K$ nodos y $E$ lados de polígono, y en la práctica tarda menos de 0{,}05\,s.
+
+\subsection{Branch-and-Bound multiobjetivo (\texttt{exact\_bb/})}
+Recorre en profundidad el árbol de permutaciones; el nivel $k$ fija el
+$k$-ésimo destino y en cada nodo se conoce el coste exacto del prefijo
+(incluida la batería). Para el conjunto pendiente $U$ y el nodo actual $u$ se
+calcula un \textbf{vector de cotas inferiores}:
+\[
+LB_o = \text{prefijo}_o + \sum_{v\in U\cup\{h\}} \min_{x\in U\cup\{u\}\cup S\setminus\{v\}} w_o(x,v),
+\qquad
+LB_3 = \text{recargas} + \Bigl\lceil \tfrac{LB_c-\text{batería}}{B}\Bigr\rceil^+ ,
+\]
+porque cada nodo pendiente necesita al menos un arco entrante (incluir $S$
+mantiene la cota válida cuando hay desvíos). \textbf{Poda}: si alguna solución
+del archivo de Pareto \emph{domina débilmente} a $LB$, ninguna ruta del
+subárbol puede aportar un punto nuevo, así que se descarta. Los hijos se
+exploran en orden creciente de coste escalarizado (guía heurística) y el
+archivo puede arrancar con las soluciones de la heurística geométrica (cotas
+superiores). Si termina, el frente es \textbf{exacto}; si se agota el límite
+de tiempo devuelve el mejor frente hallado (\emph{anytime}). Peor caso
+$O(N!)$ nodos con coste $O(N\,|V|)$ por nodo. Un test unitario comprueba que
+coincide con la enumeración exhaustiva de las $7!$ permutaciones.
+
+\subsection{Heurística geométrica (\texttt{geo\_heuristic/})}
+Aprovecha que, gracias al grafo de visibilidad, todos los arcos ya son
+factibles. Para cada vector de pesos $\lambda$ de una retícula uniforme del
+símplex (28 pesos) se forma la matriz escalarizada
+$M_\lambda=\lambda_1 d/s_d+\lambda_2 r/s_r+\lambda_3 c/(B s_q)$ (el consumo
+relativo hace de \emph{proxy} de las recargas) y se construyen tres rutas
+con criterios geométricos: \textbf{inserción desde la envolvente convexa} de los
+destinos, \textbf{barrido angular} alrededor del hub y vecino más cercano. Cada
+una se mejora con 2-opt y Or-opt (con el coste de los tramos invertidos
+recalculado, porque el grafo es dirigido) y se evalúa con la política de
+recarga real antes de entrar en el archivo de Pareto. Coste
+$O(|\Lambda|\,I\,N^3)$; es determinista.
+
+\subsection{Recocido simulado multiobjetivo (\texttt{metaheuristic/})}
+Se resuelven $K=12$ subproblemas escalarizados con pesos distintos (los tres
+extremos y nueve aleatorios de una Dirichlet, que cambian con la semilla). Cada
+uno es un recocido sobre la permutación con vecindarios 2-opt, intercambio y
+Or-opt, aceptación de Metropolis $e^{-\Delta/T}$, $T_0$ calibrada para
+aceptar un 50\,\% de los empeoramientos y enfriamiento geométrico hasta
+$10^{-3}T_0$ en $4000+300N$ iteraciones. A diferencia de la heurística,
+evalúa la \emph{función objetivo real} (con recargas), no un \emph{proxy}.
+Toda solución aceptada se ofrece a un archivo de Pareto acotado a 60 puntos,
+que se trunca eliminando la de menor \emph{crowding distance} de NSGA-II. Cada
+subproblema arranca de la mejor solución del archivo para su peso.
+
+\section{Setup experimental}
+\begin{itemize}
+\item \textbf{Instancias} (\texttt{instances/generate.py}, semilla 2026): ciudad de
+$20\times20$\,km, $N\in\{10,15,20,25\}$, 4--5 polígonos no-fly convexos, 5--6
+estaciones, 4--8 zonas sensibles y viento de 0{,}12--0{,}25. La capacidad de
+batería obliga a hacer de 2 a 5 recargas.
+\item \textbf{Protocolo}: 5 réplicas por algoritmo e instancia (en SA con semillas
+0--4); se mide el tiempo con \texttt{perf\_counter} y la memoria pico en una
+ejecución aparte con \texttt{tracemalloc}, para que este no ralentice el
+cronometraje. El B\&B tiene un límite de 20\,s.
+\item \textbf{Métricas} (objetivos normalizados con el ideal y el nadir de la unión
+de todos los frentes de cada instancia): hipervolumen exacto en 3D
+(cortes sobre $f_3$, que es entero) con punto de referencia $(1.1,1.1,1.1)$;
+diversidad como distancia euclídea media entre pares de soluciones; IGD
+frente al mejor frente conocido (unión no dominada) y número de puntos de ese
+frente que aporta cada técnica.
+\item \textbf{Entorno}: Python 3.13, CPU de 2 núcleos, ejecución secuencial.
+Todo se reproduce con \texttt{make all}.
+\end{itemize}
+
+\section{Resultados}
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\caption{Resultados medios (5 réplicas). HV\,\%: hipervolumen respecto al del
+mejor frente conocido. Ref.: puntos del mejor frente conocido que encuentra la
+técnica. $^\dagger$: límite de tiempo del B\&B alcanzado. En SA se da
+media\,$\pm$\,desv.\ típica (las otras técnicas son deterministas).}
+\label{tab:res}
+\begin{tabular}{@{}rlrrrrrrrr@{}}
+\toprule
+$N$ & Alg. & Tiempo (s) & Mem.\ (KB) & $|F|$ & HV & HV\,\% & Diversidad & IGD & Ref. \\
+\midrule
+\input{tabla.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.46\textwidth]{time_vs_n.png}\hfill
+\includegraphics[width=0.40\textwidth]{route_map.png}
+\caption{Izq.: tiempo medio frente a $N$ en escala logarítmica. Dcha.: ruta
+de compromiso (pesos iguales) del mejor frente para $N=20$. Rodea los
+polígonos no-fly y tiene dos paradas de recarga.}
+\label{fig:time}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{hv_diversity.png}
+\caption{Hipervolumen dominado y diversidad (distancia media entre soluciones)
+por técnica. Las barras de error son la desviación típica entre réplicas.}
+\label{fig:hv}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{pareto_fronts.png}
+\caption{Aproximaciones al frente de Pareto (réplica 0) en el plano
+distancia--riesgo. El tamaño del marcador indica el número de recargas
+(tercer objetivo).}
+\label{fig:fronts}
+\end{figure}
+
+Para medir el efecto de la poda se ejecutó el B\&B sin límite de tiempo en
+instancias pequeñas (\texttt{experiments/bb\_scaling.py}):
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$N$ & 6 & 7 & 8 & 9 & 10\\
+\midrule
+Nodos explorados & 873 & 7\,557 & 22\,573 & 105\,743 & 161\,879\\
+\% del árbol completo & 44{,}6 & 55{,}2 & 20{,}6 & 10{,}7 & 1{,}6\\
+Tiempo (s) & 0{,}004 & 0{,}05 & 0{,}15 & 0{,}90 & 1{,}30\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Discusión}
+\textbf{Coste.} La Fig.~\ref{fig:time} muestra tres comportamientos distintos.
+El B\&B resuelve $N=10$ de forma exacta (15 soluciones Pareto-óptimas en
+unos 11\,s), pero a partir de $N=15$ alcanza siempre el límite. El
+número de nodos se multiplica por entre 1,5 y 9 con cada destino añadido y la
+poda multiobjetivo es más débil que en el TSP de un solo objetivo: para que un
+nodo se pode, una misma solución tiene que superar a la cota en los
+\emph{tres} objetivos a la vez. Aun así, la poda descarta el 98,4\,\% del árbol
+en $N=10$. El arranque con las soluciones de la heurística apenas ayuda, porque
+la DFS guiada encuentra enseguida soluciones parecidas. La heurística
+geométrica es la más rápida (0{,}08--1{,}2\,s) y su tiempo crece
+polinómicamente, dominado por el 2-opt ($O(N^3)$). El recocido tiene un coste
+casi lineal en $N$ (1--2\,s), porque su presupuesto es $O(N)$ iteraciones con
+evaluaciones $O(N)$. En memoria, todos son ligeros: el B\&B es el que más usa
+(70--270\,KB) por la pila de recursión y los conjuntos de nodos pendientes; el
+recocido, menos de 15\,KB gracias a su archivo acotado.
+
+\textbf{Calidad.} En $N=10$, donde se conoce el frente exacto, el recocido
+alcanza el 99{,}6\,\% del hipervolumen óptimo y encuentra de media 9,6 de las
+15 soluciones óptimas. La heurística geométrica obtiene el 90,6\,\% con solo 5
+puntos, ya que cada peso produce como mucho tres rutas y muchas coinciden. En
+$N\ge15$ el recocido es el que más aporta al mejor frente conocido y tiene el
+menor IGD. El B\&B truncado queda por detrás: la DFS dedica sus 20\,s a
+ramas próximas a su primera solución y explora poco el resto del frente. La
+heurística es muy competitiva en las zonas «extremas» y en $N=25$ iguala al
+recocido en hipervolumen en la mitad de tiempo (Fig.~\ref{fig:hv}).
+
+\textbf{Diversidad y robustez.} El B\&B y la heurística son deterministas
+(desviación 0). En el recocido, el resultado depende de la semilla, y eso se
+ve mejor en $N=20$: en 2 de las 5 réplicas no aparecen las rutas con solo 2
+recargas, y el hipervolumen cae de 1{,}26 a 0{,}88. Como el tercer objetivo es
+discreto, perder un nivel de recargas resta un «bloque» entero de
+hipervolumen. La diversidad del recocido baja con $N$ porque sus soluciones se
+agrupan en la zona de compromiso. La de la heurística es mayor de lo que
+parece porque tiene pocos puntos y muy separados, así que esta métrica debe
+leerse junto al tamaño del frente.
+
+\textbf{Trade-offs del problema.} La Fig.~\ref{fig:fronts} muestra frentes
+muy pronunciados. Bajar de unos 35 a unos 15 unidades de riesgo cuesta muy
+poca distancia (1--3\,km), pero seguir bajando el riesgo exige rodeos de
+20--40\,km y una o dos recargas más. Esto ayuda a decidir: las rutas «más
+cortas» son claramente poco razonables, y la ruta de compromiso de la
+Fig.~\ref{fig:time} se sitúa en el codo del frente.
+
+\textbf{Limitaciones.} La política de recarga es voraz (decide sobre la
+marcha), así que el «óptimo» del B\&B lo es respecto a esa política y no
+respecto a cualquier secuencia de recargas. Además, el arco $i\to j$ usa el
+camino más corto y no el de menor riesgo. Como mejoras quedan: cotas más
+fuertes (1-árbol o asignación) para el B\&B, añadir caminos alternativos de
+menor riesgo como arcos paralelos y reiniciar el recocido con pesos dirigidos
+a los huecos del frente.
+
+\section{Conclusiones}
+\begin{itemize}
+\item El modelado como grafo dirigido con pesos vectoriales, construido sobre un
+grafo de visibilidad, garantiza que todas las rutas respetan las zonas no-fly
+y separa la geometría de la optimización.
+\item El B\&B multiobjetivo es útil para obtener el frente exacto hasta $N\approx10$
+y sirve de referencia para validar las otras técnicas; más allá, su coste
+factorial lo hace inviable.
+\item La heurística geométrica da en menos de un segundo un frente pequeño pero
+de buena calidad y totalmente reproducible: es la opción para replanificar en
+tiempo real.
+\item El recocido simulado ofrece el mejor equilibrio entre calidad y tiempo
+(entre el 87 y el 99\,\% del hipervolumen de referencia en unos 2\,s), aunque
+conviene lanzar varias réplicas y unir sus archivos por su variabilidad.
+\item En la práctica la combinación más sólida es: heurística geométrica para
+sembrar, recocido para refinar y B\&B para certificar las instancias pequeñas.
+\end{itemize}
+
+\textbf{Repositorio}: código, \emph{dataset} (\texttt{instances/*.json}),
+resultados (\texttt{results/summary.csv}) y README en
+\url{https://github.com/pipoescriva-jpg/drone-routing-moo}.
+
+\small
+\textbf{Referencias.}
+Cormen, T. et al. (2009). \emph{Introduction to Algorithms}, cap.~33.
+\textbullet{} Deb, K. et al. (2002). A fast and elitist multiobjective GA: NSGA-II. \emph{IEEE TEC}, 6(2).
+\textbullet{} Kirkpatrick, S. et al. (1983). Optimization by simulated annealing. \emph{Science}, 220.
+\textbullet{} de Berg, M. et al. (2008). \emph{Computational Geometry}, cap.~15 (grafos de visibilidad).
+\textbullet{} Zitzler, E. y Thiele, L. (1999). Multiobjective evolutionary algorithms: the hypervolume. \emph{IEEE TEC}, 3(4).
+
+\end{document}
